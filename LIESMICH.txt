@@ -1,0 +1,38 @@
+SPIELERPROFIL HANDBALL – Installation (iPad)
+============================================
+
+Inhalt
+  index.html            die App
+  sw.js                 Service Worker (macht die App offline nutzbar)
+  manifest.webmanifest  Daten für „Zum Home-Bildschirm“
+  icon-*.png, apple-touch-icon.png   App-Symbole
+
+Variante A – Sofort nutzen, ohne Hosting (einfach)
+  1. ZIP entpacken, index.html in eine Datei-App mit eigenem Browser legen
+     (z. B. „Documents“ von Readdle) und dort öffnen.
+  2. Die Dateien-App von Apple zeigt HTML nur als Vorschau ohne Funktion.
+
+Variante B – Als Home-Bildschirm-App (empfohlen, voll offline)
+  1. Alle Dateien dieses Ordners auf einen Webspace mit HTTPS legen
+     (z. B. eigene Vereinsseite, GitHub Pages, Netlify Drop).
+  2. Die Adresse einmal mit Safari auf dem iPad öffnen (mit Internet).
+  3. Teilen-Symbol > „Zum Home-Bildschirm“.
+  4. Danach läuft die App ohne Internet. Die Daten liegen nur auf dem Gerät.
+  Hinweis: Der Webspace sieht keine Spielerdaten, sie werden nicht übertragen.
+
+Datensicherung
+  Regelmäßig „Backup speichern“ in der App nutzen (Datei in iCloud/Dateien
+  ablegen). Safari kann Browserdaten bei Speichermangel oder längerer
+  Nichtnutzung löschen. Mit „Backup laden“ lassen sich die Daten auf
+  einem anderen Gerät einspielen.
+
+PDF
+  „PDF: aktueller Spieler“ oder „PDF: alle“. Es öffnet sich das Teilen-Menü,
+  dort „In Dateien sichern“ oder direkt „Drucken/AirDrop“ wählen.
+
+Updates
+  Bei Änderungen an index.html in sw.js die Versionsnummer (V) erhöhen.
+
+Datenschutz
+  Die Profile enthalten Daten von Kindern: iPad mit Code sichern,
+  Einwilligung der Eltern einholen, Backups nicht in Messenger-Gruppen teilen.

@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Spielerprofil">
+<title>Spielerprofil Handball</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#0f5f57">
+<style>
+:root{--t:#0f5f57;--tl:#e3f1ef;--bd:#cfd8d6;--bg:#f5f7f6;--tx:#18211f}
+*{box-sizing:border-box}
+body{margin:0;font:16px -apple-system,Helvetica,Arial,sans-serif;color:var(--tx);background:var(--bg);display:flex;height:100vh;height:100dvh}
+aside{width:250px;background:#fff;border-right:1px solid var(--bd);display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
+aside h1{font-size:17px;margin:0;padding:14px;color:var(--t)}
+#list{flex:1;overflow:auto}
+.pl{padding:13px 14px;border-top:1px solid var(--bd);cursor:pointer}
+.pl.on{background:var(--tl);font-weight:600}
+.pl small{display:block;color:#667;font-weight:400}
+button{font:inherit;min-height:44px;padding:0 14px;border:1px solid var(--t);background:#fff;color:var(--t);border-radius:10px}
+button.p{background:var(--t);color:#fff}
+button.d{border-color:#b33;color:#b33}
+aside .b{padding:10px;display:grid;gap:8px;border-top:1px solid var(--bd);padding-bottom:calc(10px + env(safe-area-inset-bottom))}
+main{flex:1;overflow:auto;padding:14px 18px calc(30px + env(safe-area-inset-bottom));padding-top:calc(14px + env(safe-area-inset-top))}
+section{background:#fff;border:1px solid var(--bd);border-radius:12px;padding:14px;margin-bottom:14px}
+h2{font-size:16px;margin:0 0 10px;color:var(--t)}
+label{display:block;font-size:13px;color:#556;margin:8px 0 3px}
+input,textarea{width:100%;font:inherit;padding:10px;border:1px solid var(--bd);border-radius:8px;background:#fff;color:var(--tx)}
+textarea{min-height:64px;resize:vertical}
+.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0 12px}
+.r{display:grid;grid-template-columns:minmax(150px,1.1fr) 190px 2fr;gap:8px 12px;align-items:start;padding:8px 0;border-top:1px solid #edf0ef}
+.r b{font-weight:500;padding-top:10px}
+.sc{display:flex;gap:6px}
+.sc button{flex:1;padding:0;min-width:42px}
+.sc button.on{background:var(--t);color:#fff}
+.m{display:grid;grid-template-columns:2fr 2fr 1fr 1fr;gap:8px;margin-bottom:8px}
+.hint{font-size:13px;color:#667;margin:0 0 8px}
+#empty{padding:40px;text-align:center;color:#667}
+#warn{background:#fff3cd;padding:8px 12px;border-radius:8px;font-size:13px;margin-bottom:12px;display:none}
+@media(max-width:820px){.r{grid-template-columns:1fr}.r b{padding:0}aside{width:200px}.m{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<aside>
+  <h1>Spielerprofile</h1>
+  <div id="list"></div>
+  <div class="b">
+    <button class="p" id="add">+ Neuer Spieler</button>
+    <button id="pdf1">PDF: aktueller Spieler</button>
+    <button id="pdfa">PDF: alle (1 Datei)</button>
+    <button id="exp">Backup speichern</button>
+    <button id="imp">Backup laden</button>
+    <input type="file" id="file" accept=".json,application/json" hidden>
+  </div>
+</aside>
+<main>
+  <div id="warn">Hinweis: Der Browser erlaubt kein dauerhaftes Speichern. Bitte regelmäßig „Backup speichern“ nutzen.</div>
+  <div id="empty">Noch kein Spieler angelegt. Tippe links auf „+ Neuer Spieler“.</div>
+  <form id="form" hidden onsubmit="return false"></form>
+</main>
+
+<script>
+'use strict';
+const KEY='hb-profile-v1';
+const RA=[['A1','Teilnahme & Zuverlässigkeit'],['A2','Anstrengungsbereitschaft'],['A3','Lernbereitschaft & Umgang mit Fehlern'],['A4','Freude, Eigeninitiative & Autonomie'],['A5','Wettkampf- & Zielorientierung']];
+const RB=[['B','Technik & Spielfähigkeit'],['C','Spielverständnis & Taktik'],['D','Koordination & Kondition'],['E','Soziales & Persönlichkeit']];
+const HINT={A1:'Anwesenheit, Pünktlichkeit, Material, Absprachen',A2:'Einsatz auch bei Übungen ohne Ball / in schwierigen Phasen',A3:'Fragt nach, probiert Neues, bleibt nach Fehlern dran',A4:'Spielfreude, freiwilliges Üben, eigene Ideen, Verantwortung',A5:'Umgang mit Sieg/Niederlage, eigene Ziele, Fortschritte erkennen'};
+
+let db={players:[],cur:null},mem=false;
+const $=id=>document.getElementById(id);
+function load(){try{const s=localStorage.getItem(KEY);if(s)db=JSON.parse(s)}catch(e){mem=true;$('warn').style.display='block'}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){mem=true;$('warn').style.display='block'}}
+const cur=()=>db.players.find(p=>p.id===db.cur);
+
+function ratingRow([k,l]){return `<div class="r"><b>${l}</b><div class="sc" data-r="${k}">${[1,2,3,4].map(i=>`<button type="button" data-v="${i}">${i}</button>`).join('')}</div><textarea data-k="n_${k}" placeholder="${HINT[k]||'Konkretes beobachtetes Verhalten'}"></textarea></div>`}
+const f=(k,l,t='text')=>`<div><label>${l}</label><input data-k="${k}" type="${t}"></div>`;
+const ta=(k,l)=>`<label>${l}</label><textarea data-k="${k}"></textarea>`;
+
+$('form').innerHTML=`
+<section><h2>Stammdaten</h2><div class="g">
+${f('name','Name')}${f('geb','Geburtsdatum / Quartal')}${f('team','Mannschaft')}${f('trainer','Trainer')}
+${f('groesse','Körpergröße (cm, Datum)')}${f('hand','Wurfhand')}${f('pos','Position(en)')}${f('datum','Erhebung (Datum)','date')}${f('anw','Anwesenheit (%)','number')}
+</div></section>
+<section><h2>A · Leistungsbereitschaft & Trainingsmotivation (Schwerpunkt)</h2>
+<p class="hint">1 = noch selten · 2 = manchmal · 3 = meistens · 4 = fast immer / besonders ausgeprägt. Zu jeder Einschätzung ein konkretes Beispiel notieren.</p>
+${RA.map(ratingRow).join('')}</section>
+<section><h2>B–E · Weitere Bereiche (RTK)</h2>${RB.map(ratingRow).join('')}</section>
+<section><h2>Stärken (max. 3)</h2>${f('st1','1.')}${f('st2','2.')}${f('st3','3.')}</section>
+<section><h2>Entwicklungsfelder / Schwächen (max. 3, positiv formuliert)</h2>${f('sw1','1.')}${f('sw2','2.')}${f('sw3','3.')}</section>
+<section><h2>Entwicklungsmöglichkeiten & nächste Schritte</h2>
+${[0,1,2].map(i=>`<div class="m"><input data-k="mz${i}" placeholder="Ziel (konkret, überprüfbar)"><input data-k="mm${i}" placeholder="Maßnahme Training / zu Hause"><input data-k="mw${i}" placeholder="Wer"><input data-k="mb${i}" placeholder="Bis wann"></div>`).join('')}
+</section>
+<section><h2>Stimme des Kindes</h2>${ta('k1','Das macht mir im Handball am meisten Spaß:')}${ta('k2','Das möchte ich besser können:')}${ta('k3','Mein Ziel bis zum nächsten Gespräch:')}</section>
+<section><h2>Umfeld, Entwicklung & Hinweise</h2>${ta('umfeld','Umfeld (weitere Sportarten, Verletzungen/Belastung, Absprachen mit Eltern)')}${ta('entw','Entwicklung seit der letzten Erhebung')}
+<div style="margin-top:14px"><button type="button" class="d" id="del">Spieler löschen</button></div></section>`;
+
+function renderList(){
+  $('list').innerHTML=db.players.map(p=>`<div class="pl${p.id===db.cur?' on':''}" data-id="${p.id}">${esc(p.name||'(ohne Name)')}<small>${esc(p.team||'')}</small></div>`).join('');
+}
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function fill(){
+  const p=cur();$('form').hidden=!p;$('empty').hidden=!!p;if(!p)return;
+  document.querySelectorAll('[data-k]').forEach(e=>e.value=p[e.dataset.k]||'');
+  document.querySelectorAll('.sc').forEach(s=>{const v=p['r_'+s.dataset.r];s.querySelectorAll('button').forEach(b=>b.classList.toggle('on',+b.dataset.v===+v))});
+}
+function select(id){db.cur=id;save();renderList();fill();$('form').parentElement.scrollTop=0}
+
+$('list').addEventListener('click',e=>{const el=e.target.closest('.pl');if(el)select(+el.dataset.id)});
+$('add').onclick=()=>{const p={id:Date.now(),datum:new Date().toISOString().slice(0,10)};const c=cur();if(c){p.team=c.team;p.trainer=c.trainer}db.players.push(p);select(p.id)};
+$('form').addEventListener('input',e=>{const k=e.target.dataset.k;const p=cur();if(!k||!p)return;p[k]=e.target.value;save();if(k==='name'||k==='team')renderList()});
+$('form').addEventListener('click',e=>{
+  const b=e.target.closest('.sc button');const p=cur();
+  if(b&&p){const k='r_'+b.parentElement.dataset.r;p[k]=(+p[k]===+b.dataset.v)?'':b.dataset.v;save();fill()}
+  if(e.target.id==='del'&&p&&confirm('Spieler „'+(p.name||'ohne Name')+'“ wirklich löschen?')){db.players=db.players.filter(x=>x!==p);db.cur=db.players.length?db.players[0].id:null;save();renderList();fill()}
+});
+
+/* ---------- Backup ---------- */
+function saveFile(name,blob){
+  const file=new File([blob],name,{type:blob.type});
+  if(navigator.canShare&&navigator.canShare({files:[file]})){navigator.share({files:[file]}).catch(()=>{});return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),20000);
+}
+$('exp').onclick=()=>saveFile('spielerprofile-backup-'+new Date().toISOString().slice(0,10)+'.json',new Blob([JSON.stringify(db)],{type:'application/json'}));
+$('imp').onclick=()=>$('file').click();
+$('file').onchange=e=>{
+  const fl=e.target.files[0];if(!fl)return;
+  fl.text().then(t=>{const d=JSON.parse(t);if(!Array.isArray(d.players))throw 0;
+    if(!confirm('Backup laden? Die aktuellen Daten auf diesem Gerät werden ersetzt.'))return;
+    db=d;save();renderList();fill()}).catch(()=>alert('Datei konnte nicht gelesen werden.'));
+  e.target.value='';
+};
+
+/* ---------- PDF (eigener Minimal-Generator, ohne Bibliotheken) ---------- */
+const cv=document.createElement('canvas').getContext('2d');
+const MAP={'–':'-','—':'-','„':'"','“':'"','”':'"','’':"'",'‘':"'",'→':'->','·':'\xb7','•':'\xb7','€':'\x80'};
+const enc=t=>String(t).replace(/[^\x20-\x7e\xa0-\xff]/g,c=>MAP[c]||'?').replace(/[\\()]/g,'\\$&');
+function wrap(t,w,sz,b){
+  cv.font=(b?'bold ':'')+sz+'px Helvetica,Arial,sans-serif';
+  const out=[];String(t||'').split('\n').forEach(par=>{let line='';
+    par.split(/\s+/).forEach(wd=>{const tr=line?line+' '+wd:wd;if(cv.measureText(tr).width>w&&line){out.push(line);line=wd}else line=tr});
+    out.push(line)});
+  return out;
+}
+function layout(p,s){
+  const o=[],L=36,W=523,lh=s+2.5;let y=806;
+  const col=(r,g,b)=>o.push(r+' '+g+' '+b+' rg');
+  const T=(x,yy,t,sz,b)=>o.push('BT /F'+(b?2:1)+' '+sz+' Tf '+x+' '+yy.toFixed(1)+' Td ('+enc(t)+') Tj ET');
+  const rect=(x,yy,w,h)=>o.push(x+' '+yy.toFixed(1)+' '+w+' '+h+' re f');
+  const H=t=>{y-=3;col(.06,.37,.34);T(L,y,t,s+1.5,1);y-=3;rect(L,y,W,.6);y-=lh;col(0,0,0)};
+  const val=k=>(p[k]||'').trim();
+  col(.06,.37,.34);rect(L,y-24,W,26);col(1,1,1);T(L+8,y-16,'Spielerprofil Handball - Entwicklungsbogen (RTK-orientiert)',11,1);col(0,0,0);y-=42;
+  T(L,y,val('name')||'(ohne Name)',15,1);y-=lh+5;
+  const info=[['Geb.',val('geb')],['Mannschaft',val('team')],['Trainer',val('trainer')],['Größe',val('groesse')],['Wurfhand',val('hand')],['Position',val('pos')],['Erhebung',val('datum')],['Anwesenheit',val('anw')?val('anw')+' %':'']].filter(x=>x[1]).map(x=>x[0]+': '+x[1]).join('  |  ');
+  wrap(info,W,s).forEach(l=>{T(L,y,l,s);y-=lh});y-=2;
+  const rows=list=>list.forEach(([k,l])=>{
+    const v=+p['r_'+k]||0,ls=wrap(val('n_'+k),W-215,s),h=Math.max(1,ls.length)*lh;
+    T(L,y,l,s);
+    for(let i=1;i<=4;i++){i<=v?col(.06,.37,.34):col(.85,.87,.87);rect(L+160+(i-1)*13,y-2,11,10)}
+    col(0,0,0);ls.forEach((t,i)=>T(L+220,y-i*lh,t,s));
+    y-=h+2;
+  });
+  H('A  Leistungsbereitschaft & Trainingsmotivation (Skala 1-4)');rows(RA);
+  H('B-E  Weitere Bereiche');rows(RB);
+  const blk=(x,w,title,items)=>{let yy=y;T(x,yy,title,s+.5,1);yy-=lh;items.forEach((t,i)=>{if(!t)return;wrap((i+1)+'. '+t,w,s).forEach(l=>{T(x,yy,l,s);yy-=lh})});return yy};
+  const y1=blk(L,255,'Stärken',[val('st1'),val('st2'),val('st3')]);
+  const y2=blk(L+268,255,'Entwicklungsfelder / Schwächen',[val('sw1'),val('sw2'),val('sw3')]);
+  y=Math.min(y1,y2)-4;
+  H('Entwicklungsmöglichkeiten & nächste Schritte');
+  const cx=[0,175,365,445],cw=[170,185,75,78];
+  col(.89,.95,.94);rect(L,y-3,W,lh);col(0,0,0);
+  ['Ziel','Maßnahme','Wer','Bis wann'].forEach((t,i)=>T(L+cx[i]+2,y,t,s,1));y-=lh+2;
+  [0,1,2].forEach(i=>{
+    const cells=[val('mz'+i),val('mm'+i),val('mw'+i),val('mb'+i)];if(!cells.some(Boolean))return;
+    const ws=cells.map((c,j)=>wrap(c,cw[j]-4,s));const n=Math.max(...ws.map(a=>a.length));
+    ws.forEach((a,j)=>a.forEach((t,r)=>T(L+cx[j]+2,y-r*lh,t,s)));
+    y-=n*lh+3;col(.8,.82,.82);rect(L,y+lh-1.5,W,.4);col(0,0,0);
+  });
+  y-=2;
+  const para=(t,txt)=>{if(!txt)return;T(L,y,t,s,1);y-=lh;wrap(txt,W,s).forEach(l=>{T(L,y,l,s);y-=lh});y-=2};
+  para('Stimme des Kindes',[val('k1')&&'Spaß macht mir: '+val('k1'),val('k2')&&'Besser werden möchte ich: '+val('k2'),val('k3')&&'Mein Ziel: '+val('k3')].filter(Boolean).join('\n'));
+  para('Umfeld & Hinweise',val('umfeld'));
+  para('Entwicklung seit der letzten Erhebung',val('entw'));
+  col(.4,.4,.4);T(L,22,'Vertraulich - nur für das Trainerteam. Entwicklungsinstrument, kein Selektionsinstrument.',7,0);
+  return{o,y};
+}
+function buildPDF(list){
+  const pages=list.map(p=>{let s=9,r;for(;;){r=layout(p,s);if(r.y>=34||s<=6)break;s-=.5}return r.o.join('\n')});
+  const n=pages.length,ob=[],kids=[];
+  ob[1]='<</Type/Catalog/Pages 2 0 R>>';
+  ob[3]='<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>';
+  ob[4]='<</Type/Font/Subtype/Type1/BaseFont/Helvetica-Bold/Encoding/WinAnsiEncoding>>';
+  pages.forEach((c,i)=>{
+    const po=5+2*i,co=6+2*i;kids.push(po+' 0 R');
+    ob[po]='<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Resources<</Font<</F1 3 0 R/F2 4 0 R>>>>/Contents '+co+' 0 R>>';
+    ob[co]='<</Length '+c.length+'>>\nstream\n'+c+'\nendstream';
+  });
+  ob[2]='<</Type/Pages/Kids['+kids.join(' ')+']/Count '+n+'>>';
+  let out='%PDF-1.4\n',off=[];
+  for(let i=1;i<ob.length;i++){off[i]=out.length;out+=i+' 0 obj\n'+ob[i]+'\nendobj\n'}
+  const xr=out.length;
+  out+='xref\n0 '+ob.length+'\n0000000000 65535 f \n'+off.slice(1).map(o=>String(o).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<</Size '+ob.length+'/Root 1 0 R>>\nstartxref\n'+xr+'\n%%EOF';
+  const u=new Uint8Array(out.length);for(let i=0;i<out.length;i++)u[i]=out.charCodeAt(i)&255;
+  return new Blob([u],{type:'application/pdf'});
+}
+const fname=p=>'Profil_'+((p.name||'ohne-Name').replace(/[^\wäöüÄÖÜß-]+/g,'_'))+'.pdf';
+$('pdf1').onclick=()=>{const p=cur();if(!p)return alert('Bitte zuerst einen Spieler auswählen.');saveFile(fname(p),buildPDF([p]))};
+$('pdfa').onclick=()=>{if(!db.players.length)return alert('Noch keine Spieler vorhanden.');saveFile('Spielerprofile_'+new Date().toISOString().slice(0,10)+'.pdf',buildPDF(db.players))};
+
+if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+load();if(!db.cur&&db.players.length)db.cur=db.players[0].id;renderList();fill();
+</script>
+</body>
+</html>
